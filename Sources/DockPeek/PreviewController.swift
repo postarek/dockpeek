@@ -201,7 +201,7 @@ final class PreviewController {
 
     private func present(entries: [WindowEntry], app: NSRunningApplication, item: DockItem) {
         let orientation = DockOrientation.current
-        let screen = NSScreen.screens.first { $0.frame.intersects(item.frame) } ?? NSScreen.main
+        let screen = DockGeometry.screen(for: item.frame)
         let visible = screen?.visibleFrame ?? .zero
 
         model.appName = app.localizedName ?? item.title
@@ -251,7 +251,7 @@ final class PreviewController {
         // Keep it on screen, but ignore the Dock's own edge of the visible frame: that edge moves while the
         // Dock is held (auto-hide off reserves its space) and would push the preview away from the Dock.
         var bounds = visible
-        if let screen = NSScreen.screens.first(where: { $0.frame.intersects(anchor) })?.frame {
+        if let screen = DockGeometry.screen(for: anchor)?.frame {
             switch orientation {
             case .bottom: bounds = CGRect(x: visible.minX, y: screen.minY, width: visible.width, height: visible.maxY - screen.minY)
             case .left: bounds = CGRect(x: screen.minX, y: visible.minY, width: visible.maxX - screen.minX, height: visible.height)
@@ -305,7 +305,7 @@ final class PreviewController {
         if model.windows.isEmpty {
             hide()
         } else if let item = shownItem {
-            let screen = NSScreen.screens.first { $0.frame.intersects(item.frame) } ?? NSScreen.main
+            let screen = DockGeometry.screen(for: item.frame)
             layoutPanel(anchor: DockGeometry.anchor(for: item.frame), orientation: .current, visible: screen?.visibleFrame ?? .zero)
         }
     }
@@ -353,7 +353,7 @@ final class PreviewController {
         // Up to the magnified icon's full size, which also covers the gap up to the preview.
         var area = DockGeometry.anchor(for: item.frame, magnified: true).insetBy(dx: -6, dy: -6)
         // Extend to the screen edge the Dock is attached to (covers the gap below/beside the icon).
-        if let screen = NSScreen.screens.first(where: { $0.frame.intersects(item.frame) }) {
+        if let screen = DockGeometry.screen(for: item.frame) {
             let edge = screen.frame
             switch DockOrientation.current {
             case .bottom: area = area.union(CGRect(x: area.minX, y: edge.minY, width: area.width, height: 1))
@@ -394,7 +394,7 @@ final class PreviewController {
     /// The strip of screen the Dock occupies (up to the magnified icon height), next to the shown icon's screen edge.
     private var isMouseOverDock: Bool {
         guard let item = shownItem,
-              let screen = NSScreen.screens.first(where: { $0.frame.intersects(item.frame) })?.frame
+              let screen = DockGeometry.screen(for: item.frame)?.frame
         else { return false }
         let anchor = DockGeometry.anchor(for: item.frame, magnified: true)
         let mouse = NSEvent.mouseLocation

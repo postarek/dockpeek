@@ -68,15 +68,30 @@ enum DockGeometry {
 }
 
 extension DockGeometry {
-    private static func settled(_ frame: CGRect) -> CGRect {
+    /// The screen whose edge the Dock is on, for a Dock icon frame. With displays stacked (or side by
+    /// side, for a side Dock) more than one screen lines up with the icon, and while the Dock slides in the
+    /// icon can still be inside the neighbouring screen: take the screen whose Dock edge is closest.
+    static func screen(for frame: CGRect) -> NSScreen? {
         let orientation = DockOrientation.current
-        let screen = NSScreen.screens.first { screen in
+        let candidates = NSScreen.screens.filter { screen in
             switch orientation {
             case .bottom: return screen.frame.minX <= frame.midX && frame.midX < screen.frame.maxX
             case .left, .right: return screen.frame.minY <= frame.midY && frame.midY < screen.frame.maxY
             }
         }
-        guard let edge = screen?.frame else { return frame }
+        func distance(_ screen: NSScreen) -> CGFloat {
+            switch orientation {
+            case .bottom: return abs(frame.minY - screen.frame.minY)
+            case .left: return abs(frame.minX - screen.frame.minX)
+            case .right: return abs(screen.frame.maxX - frame.maxX)
+            }
+        }
+        return candidates.min { distance($0) < distance($1) } ?? NSScreen.main
+    }
+
+    private static func settled(_ frame: CGRect) -> CGRect {
+        let orientation = DockOrientation.current
+        guard let edge = screen(for: frame)?.frame else { return frame }
         var result = frame
         let inset: CGFloat
         switch orientation {

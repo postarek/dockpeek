@@ -4,6 +4,11 @@ Versions follow [semver](https://semver.org): patch for fixes, minor for new fea
 changes. Bump with `./build.sh --bump [patch|minor|major]`. Each section below becomes the release notes
 shown in DockPeek's update prompt, so it is written in English.
 
+## 1.2.7 — 2026-12-09
+
+- Fixed: with a display stacked above another, the preview could open at the top of the lower display,
+  pointing down, when the Dock came up on the upper display.
+
 ## 1.2.6 — 2026-11-24
 
 - Fixed: holding the Dock open while the pointer is in a preview no longer makes macOS reserve the
