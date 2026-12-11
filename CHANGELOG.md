@@ -4,6 +4,12 @@ Versions follow [semver](https://semver.org): patch for fixes, minor for new fea
 changes. Bump with `./build.sh --bump [patch|minor|major]`. Each section below becomes the release notes
 shown in DockPeek's update prompt, so it is written in English.
 
+## 1.2.8 — 2026-12-11
+
+- Fixed: previews listed invisible helper windows some apps keep (e.g. Wispr Flow's "Context Menu" and
+  "Meeting Recorder"), which never opened anything when clicked. Windows really on another Space still
+  show.
+
 ## 1.2.7 — 2026-12-09
 
 - Fixed: with a display stacked above another, the preview could open at the top of the lower display,

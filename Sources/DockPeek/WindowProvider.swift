@@ -50,6 +50,7 @@ enum WindowProvider {
         let pid = app.processIdentifier
         let appHidden = app.isHidden
         let axWindows = axWindowStates(pid: pid)
+        let visibleSpaces = WindowSpaces.visibleSpaceIDs()
 
         var entries: [WindowEntry] = []
         var map: [CGWindowID: SCWindow] = [:]
@@ -65,8 +66,14 @@ enum WindowProvider {
             guard window.isOnScreen || axState != nil || !title.isEmpty else { continue }
 
             let minimizedOrHidden = !window.isOnScreen && axState != nil && (axState?.minimized == true || appHidden)
-            // AX only reports windows of the current Space, so off-screen + no AX = another Space.
+            // AX only reports windows of the current Space, so off-screen + no AX = another Space... unless
+            // the window is on no Space at all (created, never shown) or on a Space that is showing right
+            // now (an invisible helper, e.g. an app's context-menu overlay): those never open anything.
             let onOtherSpace = !window.isOnScreen && axState == nil
+            if onOtherSpace, let visibleSpaces, let spaces = WindowSpaces.spaceIDs(of: window.windowID),
+               spaces.isEmpty || !spaces.isDisjoint(with: visibleSpaces) {
+                continue
+            }
             if minimizedOrHidden && !includeMinimized { continue }
             if onOtherSpace && !includeOtherSpaces { continue }
 
@@ -114,6 +121,47 @@ enum WindowProvider {
             result[id] = AXWindowState(index: index, minimized: window.bool(kAXMinimizedAttribute) ?? false)
         }
         return result
+    }
+}
+
+/// Which Spaces windows are on (private SkyLight calls, as used by window managers). Every function returns
+/// nil when the calls are unavailable, and the callers then keep their previous behavior.
+@MainActor
+enum WindowSpaces {
+    private typealias MainConnectionFunction = @convention(c) () -> Int32
+    private typealias CopySpacesForWindowsFunction = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+    private typealias CopyManagedDisplaySpacesFunction = @convention(c) (Int32) -> Unmanaged<CFArray>?
+
+    private static let functions: (connection: Int32, spacesForWindows: CopySpacesForWindowsFunction,
+                                   displaySpaces: CopyManagedDisplaySpacesFunction)? = {
+        guard let handle = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW),
+              let main = dlsym(handle, "CGSMainConnectionID"),
+              let spaces = dlsym(handle, "CGSCopySpacesForWindows"),
+              let displays = dlsym(handle, "CGSCopyManagedDisplaySpaces")
+        else { return nil }
+        return (unsafeBitCast(main, to: MainConnectionFunction.self)(),
+                unsafeBitCast(spaces, to: CopySpacesForWindowsFunction.self),
+                unsafeBitCast(displays, to: CopyManagedDisplaySpacesFunction.self))
+    }()
+
+    /// The Space shown on each display right now.
+    static func visibleSpaceIDs() -> Set<UInt64>? {
+        guard let functions,
+              let displays = functions.displaySpaces(functions.connection)?.takeRetainedValue() as? [[String: Any]]
+        else { return nil }
+        let ids = displays.compactMap { display in
+            ((display["Current Space"] as? [String: Any])?["ManagedSpaceID"] as? NSNumber)?.uint64Value
+        }
+        return ids.isEmpty ? nil : Set(ids)
+    }
+
+    /// The Spaces a window is on (empty: on none).
+    static func spaceIDs(of windowID: CGWindowID) -> Set<UInt64>? {
+        guard let functions,
+              let spaces = functions.spacesForWindows(functions.connection, 7, [windowID] as CFArray)?
+                .takeRetainedValue() as? [NSNumber]
+        else { return nil }
+        return Set(spaces.map(\.uint64Value))
     }
 }
 
